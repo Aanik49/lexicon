@@ -1,0 +1,17 @@
+[
+{"id":"legal","name":"Legal","tag":"Law, doctrines & procedure","color":"#5B4FCF"},
+{"id":"technical","name":"Technical","tag":"Engineering & computing","color":"#0E7490"},
+{"id":"economic","name":"Economic","tag":"Markets, money & policy","color":"#15803D"},
+{"id":"biographical","name":"Biographical","tag":"People who shaped the world","color":"#B45309"},
+{"id":"geographical","name":"Geographical","tag":"Places & landforms","color":"#0369A1"},
+{"id":"philosophical","name":"Philosophical","tag":"Ideas, ethics & logic","color":"#7C3AED"},
+{"id":"psychological","name":"Psychological","tag":"Mind & behaviour","color":"#BE185D"},
+{"id":"historical","name":"Historical","tag":"Events, eras & empires","color":"#9A3412"},
+{"id":"musical","name":"Musical","tag":"Theory, forms & instruments","color":"#C026D3"},
+{"id":"business","name":"Business","tag":"Management & finance","color":"#1D4ED8"},
+{"id":"literary","name":"Literary","tag":"Devices, forms & genres","color":"#A16207"},
+{"id":"sociological","name":"Sociological","tag":"Society & culture","color":"#0F766E"},
+{"id":"educational","name":"Educational","tag":"Teaching & learning","color":"#EA580C"},
+{"id":"environmental","name":"Environmental","tag":"Ecology & climate","color":"#16A34A"},
+{"id":"marketing","name":"Marketing","tag":"Brands, ads & growth","color":"#DC2626"}
+]
