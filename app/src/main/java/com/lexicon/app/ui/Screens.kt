@@ -37,6 +37,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -171,6 +172,10 @@ fun HomeScreen(repo: Repo, all: List<Entry>, recents: List<String>, onSubject: (
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(span = { GridItemSpan(2) }) {
             Row(Modifier.statusBarsPadding().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF3F3D9E)), Alignment.Center) {
+                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.lexicon.app.R.drawable.ic_fg), null, Modifier.size(52.dp))
+                }
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Lexicon", style = MaterialTheme.typography.headlineLarge)
                     Text("Your offline reference library", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
@@ -489,4 +494,26 @@ fun SettingsScreen(theme: Int, onTheme: (Int) -> Unit, onClear: () -> Unit) {
         title = { Text("Clear data?") }, text = { Text("Bookmarks and recently viewed terms will be removed.") },
         confirmButton = { TextButton({ onClear(); confirm = false }) { Text("Clear") } },
         dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } })
+}
+
+// ---------- Splash ----------
+/** Light intro: icon scales in, name rises, subtitle fades. ~1s, then caller fades it out. */
+@Composable
+fun SplashScreen() {
+    val icon = remember { androidx.compose.animation.core.Animatable(0f) }
+    val name = remember { androidx.compose.animation.core.Animatable(0f) }
+    val sub = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        launch { icon.animateTo(1f, androidx.compose.animation.core.tween(600, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+        delay(250); launch { name.animateTo(1f, androidx.compose.animation.core.tween(450)) }
+        delay(200); sub.animateTo(1f, androidx.compose.animation.core.tween(400))
+    }
+    Column(Modifier.fillMaxSize().background(Color(0xFF3F3D9E)), Arrangement.Center, Alignment.CenterHorizontally) {
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.lexicon.app.R.drawable.ic_fg), null,
+            Modifier.size(144.dp).graphicsLayer { val v = .8f + .2f * icon.value; scaleX = v; scaleY = v; alpha = icon.value })
+        Text("Lexicon", style = MaterialTheme.typography.headlineLarge, color = Color.White,
+            modifier = Modifier.graphicsLayer { alpha = name.value; translationY = (1f - name.value) * 24f })
+        Text("15 dictionaries · works fully offline", style = MaterialTheme.typography.bodyMedium,
+            color = Color.White.copy(alpha = .75f), modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = sub.value })
+    }
 }

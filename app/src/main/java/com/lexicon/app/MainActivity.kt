@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.animation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -13,12 +14,15 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.delay
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.Modifier
 import com.lexicon.app.data.*
 import com.lexicon.app.ui.*
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val repo = Repo(applicationContext)
@@ -26,7 +30,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             var theme by remember { mutableIntStateOf(prefs.theme) }
             LexiconTheme(theme) {
-                App(repo, prefs, theme) { theme = it; prefs.theme = it }
+                var splash by rememberSaveable { mutableStateOf(true) }
+                LaunchedEffect(Unit) { delay(1700); splash = false }
+                Box {
+                    App(repo, prefs, theme) { theme = it; prefs.theme = it }
+                    AnimatedVisibility(splash, exit = fadeOut(tween(350))) { SplashScreen() }
+                }
             }
         }
     }
