@@ -178,7 +178,7 @@ fun HomeScreen(repo: Repo, all: List<Entry>, recents: List<String>, onSubject: (
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Lexicon", style = MaterialTheme.typography.headlineLarge)
-                    Text("Your offline reference library", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                    Text("Your Offline Learning World", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                 }
                 IconButton(onSettings) { Icon(Icons.Outlined.Settings, "Settings") }
             }
@@ -513,7 +513,7 @@ fun SplashScreen() {
             Modifier.size(144.dp).graphicsLayer { val v = .8f + .2f * icon.value; scaleX = v; scaleY = v; alpha = icon.value })
         Text("Lexicon", style = MaterialTheme.typography.headlineLarge, color = Color.White,
             modifier = Modifier.graphicsLayer { alpha = name.value; translationY = (1f - name.value) * 24f })
-        Text("15 dictionaries · works fully offline", style = MaterialTheme.typography.bodyMedium,
+        Text("Your Offline Learning World", style = MaterialTheme.typography.bodyMedium,
             color = Color.White.copy(alpha = .75f), modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = sub.value })
     }
 }
