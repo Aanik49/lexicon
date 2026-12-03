@@ -8,7 +8,8 @@ import org.json.JSONArray
 import java.util.Calendar
 
 data class Subject(val id: String, val name: String, val tag: String, val color: Color)
-data class Entry(val subjectId: String, val term: String, val meaning: String) {
+data class Entry(val subjectId: String, val term: String, val meaning: String,
+                 val phonetic: String = "", val example: String = "") {
     val key get() = "$subjectId|$term"
     val letter: Char get() = term.firstOrNull { it.isLetter() }?.uppercaseChar() ?: '#'
 }
@@ -34,7 +35,7 @@ class Repo(private val ctx: Context) {
         val a = JSONArray(read("$id.json"))
         val list = List(a.length()) {
             val o = a.getJSONObject(it)
-            Entry(id, o.getString("term"), o.getString("meaning"))
+            Entry(id, o.getString("term"), o.getString("meaning"), o.optString("phonetic"), o.optString("example"))
         }.sortedBy { it.term.lowercase() }
         synchronized(cache) { cache[id] = list }
         list
@@ -77,6 +78,12 @@ class Prefs(ctx: Context) {
     fun setBookmarks(s: Set<String>) = p.edit().putStringSet("bm", s).apply()
     fun recents(): List<String> = p.getString("recent", "")!!.split("\n").filter { it.isNotEmpty() }
     fun setRecents(l: List<String>) = p.edit().putString("recent", l.joinToString("\n")).apply()
+    var notify: Boolean
+        get() = p.getBoolean("notify", false)
+        set(v) = p.edit().putBoolean("notify", v).apply()
+    var bestQuiz: Int
+        get() = p.getInt("bestQuiz", 0)
+        set(v) = p.edit().putInt("bestQuiz", v).apply()
     var theme: Int
         get() = p.getInt("theme", 0)
         set(v) = p.edit().putInt("theme", v).apply()

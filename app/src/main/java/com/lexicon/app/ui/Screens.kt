@@ -1,10 +1,17 @@
 package com.lexicon.app.ui
 
+import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.Toast
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -44,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,7 +98,8 @@ private fun ScreenTitle(text: String, sub: String? = null) {
 
 /** Pill search field; with [onClick] it is a read-only launcher. */
 @Composable
-private fun PillSearch(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+private fun PillSearch(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier,
+                       onClick: (() -> Unit)? = null, onMic: (() -> Unit)? = null) {
     val cs = MaterialTheme.colorScheme
     Row(modifier.fillMaxWidth().padding(horizontal = 16.dp).height(52.dp).clip(CircleShape)
         .background(cs.surfaceContainerLow).border(cardBorder(), CircleShape)
@@ -105,6 +114,7 @@ private fun PillSearch(value: String, onChange: (String) -> Unit, hint: String, 
                 cursorBrush = SolidColor(cs.secondary),
                 decorationBox = { inner -> Box { if (value.isEmpty()) Text(hint, color = cs.onSurfaceVariant); inner() } })
             if (value.isNotEmpty()) IconButton({ onChange("") }, Modifier.size(24.dp)) { Icon(Icons.Filled.Close, "Clear") }
+            else if (onMic != null) IconButton(onMic, Modifier.size(24.dp)) { Icon(Icons.Outlined.Mic, "Voice search", tint = cs.secondary) }
         }
     }
 }
@@ -162,7 +172,7 @@ private fun EmptyState(icon: ImageVector, title: String, body: String, action: S
 // ---------- Home ----------
 @Composable
 fun HomeScreen(repo: Repo, all: List<Entry>, recents: List<String>, onSubject: (String) -> Unit,
-               onOpenKey: (String) -> Unit, onSearch: () -> Unit, onSettings: () -> Unit) {
+               onOpenKey: (String) -> Unit, onSearch: () -> Unit, onSettings: () -> Unit, onPractice: () -> Unit) {
     val wod = remember(all) { repo.wordOfDay(all) }
     val byKey = remember(all) { all.associateBy { it.key } }
     val counts = remember(all) { all.groupingBy { it.subjectId }.eachCount() }
@@ -185,6 +195,18 @@ fun HomeScreen(repo: Repo, all: List<Entry>, recents: List<String>, onSubject: (
         }
         item(span = { GridItemSpan(2) }) {
             Box(Modifier.bleed16()) { PillSearch("", {}, "Search all dictionaries", onClick = onSearch) }
+        }
+        item(span = { GridItemSpan(2) }) {
+            Row(Modifier.fillMaxWidth().clip(Round20).background(cs.primaryContainer).clickable(onClick = onPractice).padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Quiz, null, tint = cs.onPrimaryContainer)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Practice quiz", style = MaterialTheme.typography.titleMedium, color = cs.onPrimaryContainer)
+                    Text("10 questions · test what you know", style = MaterialTheme.typography.bodyMedium, color = cs.onPrimaryContainer)
+                }
+                Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, tint = cs.onPrimaryContainer)
+            }
         }
         if (wod != null) item(span = { GridItemSpan(2) }) {
             val s = repo.subjects.first { it.id == wod.subjectId }
@@ -364,6 +386,8 @@ fun EntryScreen(repo: Repo, key: String, bookmarks: Set<String>, onBack: () -> U
             Column(Modifier.padding(horizontal = 20.dp)) {
                 Box(Modifier.clip(CircleShape).clickable { onSubject(s.id) }) { SubjectPill(s) }
                 Text(e.term, style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(top = 12.dp))
+                if (e.phonetic.isNotEmpty()) Text("/${e.phonetic.trim('/')}/", style = MaterialTheme.typography.titleMedium,
+                    color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
             }
             Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 ActionButton(Icons.Outlined.VolumeUp, "Listen") { tts?.speak(e.term, TextToSpeech.QUEUE_FLUSH, null, "t") }
@@ -383,6 +407,12 @@ fun EntryScreen(repo: Repo, key: String, bookmarks: Set<String>, onBack: () -> U
             Row(Modifier.padding(20.dp).height(IntrinsicSize.Min)) {
                 Box(Modifier.width(3.dp).fillMaxHeight().clip(CircleShape).background(s.color))
                 Text(e.meaning, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 14.dp))
+            }
+            if (e.example.isNotEmpty()) {
+                Text("EXAMPLE", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 20.dp))
+                Text("“${e.example}”", style = MaterialTheme.typography.bodyLarge, fontStyle = FontStyle.Italic,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp))
             }
             if (related.isNotEmpty()) {
                 Text("NEARBY TERMS", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant,
@@ -423,13 +453,26 @@ fun SearchScreen(repo: Repo, all: List<Entry>, recents: List<String>, onOpen: (E
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
     var results by remember { mutableStateOf<List<Entry>>(emptyList()) }
     val focus = remember { FocusRequester() }
+    val ctx = LocalContext.current
+    // System speech dialog: needs no RECORD_AUDIO permission.
+    val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { q = it }
+    }
+    val startVoice = {
+        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a term")
+        try { voice.launch(i) } catch (_: ActivityNotFoundException) {
+            Toast.makeText(ctx, "No speech recognizer on this device", Toast.LENGTH_SHORT).show()
+        }
+    }
     LaunchedEffect(Unit) { focus.requestFocus() }
     LaunchedEffect(q, all, filter) { results = repo.search(q, if (filter == null) all else all.filter { it.subjectId == filter }) }
     val subj = remember { repo.subjects.associateBy { it.id } }
     val byKey = remember(all) { all.associateBy { it.key } }
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Search")
-        PillSearch(q, { q = it }, "Term or meaning", Modifier.focusRequester(focus))
+        PillSearch(q, { q = it }, "Term or meaning", Modifier.focusRequester(focus), onMic = startVoice)
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { FilterChip(filter == null, { filter = null }, { Text("All") }, shape = CircleShape) }
             items(repo.subjects, key = { it.id }) { s ->
@@ -472,10 +515,92 @@ fun SavedScreen(repo: Repo, bookmarks: Set<String>, onOpenKey: (String) -> Unit,
     }
 }
 
+// ---------- Practice quiz ----------
+private class Question(val answer: Entry, val options: List<Entry>)
+
+private fun makeQuiz(pool: List<Entry>, n: Int = 10): List<Question> {
+    if (pool.size < 4) return emptyList()
+    return pool.shuffled().take(n).map { a ->
+        Question(a, (pool.filter { it.key != a.key }.shuffled().take(3) + a).shuffled())
+    }
+}
+
+/** 10 questions: show a meaning, pick the matching term from 4. */
+@Composable
+fun QuizScreen(repo: Repo, all: List<Entry>, best: Int, onBest: (Int) -> Unit, onBack: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    var filter by rememberSaveable { mutableStateOf<String?>(null) }
+    var round by remember { mutableIntStateOf(0) }
+    val quiz = remember(all, filter, round) { makeQuiz(if (filter == null) all else all.filter { it.subjectId == filter }) }
+    var idx by remember(quiz) { mutableIntStateOf(0) }
+    var picked by remember(quiz) { mutableStateOf<Entry?>(null) }
+    var score by remember(quiz) { mutableIntStateOf(0) }
+    val done = quiz.isNotEmpty() && idx >= quiz.size
+    LaunchedEffect(done) { if (done) onBest(score) }
+    val good = Color(0xFF2E7D32); val bad = Color(0xFFC62828)
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.statusBarsPadding().padding(start = 4.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            Text("Practice", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            Text("Best $best/10", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+        }
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { FilterChip(filter == null, { filter = null }, { Text("All") }, shape = CircleShape) }
+            items(repo.subjects, key = { it.id }) { s ->
+                FilterChip(filter == s.id, { filter = if (filter == s.id) null else s.id }, { Text(s.name) }, shape = CircleShape)
+            }
+        }
+        when {
+            quiz.isEmpty() -> EmptyState(Icons.Outlined.Quiz, "Getting questions ready", "One moment.")
+            done -> Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+                Text("$score / ${quiz.size}", style = MaterialTheme.typography.displayMedium)
+                Text(when { score >= 9 -> "Outstanding"; score >= 6 -> "Well done"; else -> "Keep practising" },
+                    style = MaterialTheme.typography.titleMedium, color = cs.secondary, modifier = Modifier.padding(top = 4.dp))
+                Button({ round++ }, Modifier.padding(top = 24.dp)) { Text("Play again") }
+            }
+            else -> {
+                val q = quiz[idx]
+                Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LinearProgressIndicator(progress = { idx / quiz.size.toFloat() }, Modifier.fillMaxWidth())
+                    Text("Question ${idx + 1} of ${quiz.size}", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                    Column(Modifier.fillMaxWidth().clip(Round20).background(cs.surfaceContainerLow).border(cardBorder(), Round20).padding(20.dp)) {
+                        Text("WHICH TERM MEANS", style = MaterialTheme.typography.labelSmall, color = cs.secondary)
+                        Text(q.answer.meaning, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
+                    }
+                    q.options.forEach { o ->
+                        val p = picked
+                        val color = when {
+                            p == null -> cs.outlineVariant
+                            o.key == q.answer.key -> good
+                            o.key == p.key -> bad
+                            else -> cs.outlineVariant
+                        }
+                        Text(o.term, style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.fillMaxWidth().clip(Round16).background(color.copy(alpha = if (color == cs.outlineVariant) 0f else .12f))
+                                .border(BorderStroke(if (color == cs.outlineVariant) 1.dp else 2.dp, color), Round16)
+                                .clickable(enabled = p == null) { picked = o; if (o.key == q.answer.key) score++ }
+                                .padding(16.dp))
+                    }
+                    if (picked != null) Button({ idx++; picked = null }, Modifier.align(Alignment.End)) {
+                        Text(if (idx == quiz.size - 1) "See result" else "Next")
+                    }
+                }
+            }
+        }
+    }
+}
+
 // ---------- Settings ----------
 @Composable
-fun SettingsScreen(theme: Int, onTheme: (Int) -> Unit, onClear: () -> Unit) {
+fun SettingsScreen(theme: Int, onTheme: (Int) -> Unit, notify: Boolean, onNotify: (Boolean) -> Unit, onClear: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onNotify(it) }
+    val toggleNotify = { on: Boolean ->
+        val needsAsk = on && Build.VERSION.SDK_INT >= 33 &&
+            ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        if (needsAsk) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else onNotify(on)
+    }
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Settings")
         Text("APPEARANCE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -484,6 +609,16 @@ fun SettingsScreen(theme: Int, onTheme: (Int) -> Unit, onClear: () -> Unit) {
             listOf("System", "Light", "Dark").forEachIndexed { i, l ->
                 SegmentedButton(theme == i, { onTheme(i) }, SegmentedButtonDefaults.itemShape(i, 3)) { Text(l) }
             }
+        }
+        Text("REMINDERS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Daily Word of the Day", style = MaterialTheme.typography.titleMedium)
+                Text("Notification every morning at 9:00", style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(notify, toggleNotify)
         }
         TextButton({ confirm = true }, Modifier.padding(horizontal = 12.dp)) { Text("Clear bookmarks & history") }
         Spacer(Modifier.weight(1f))

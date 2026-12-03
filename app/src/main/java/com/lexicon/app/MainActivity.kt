@@ -48,6 +48,9 @@ private fun App(repo: Repo, prefs: Prefs, theme: Int, onTheme: (Int) -> Unit) {
     var stack by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var bookmarks by remember { mutableStateOf(prefs.bookmarks()) }
     var recents by remember { mutableStateOf(prefs.recents()) }
+    var best by remember { mutableIntStateOf(prefs.bestQuiz) }
+    var notify by remember { mutableStateOf(prefs.notify) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     var all by remember { mutableStateOf<List<Entry>>(emptyList()) }
     LaunchedEffect(Unit) { all = repo.allEntries() }
 
@@ -89,10 +92,15 @@ private fun App(repo: Repo, prefs: Prefs, theme: Int, onTheme: (Int) -> Unit) {
                         onNavigate = { k -> recents = (listOf(k) + recents.filter { it != k }).take(12).also(prefs::setRecents); stack = ArrayList(stack.dropLast(1) + "entry:$k") },
                         onSubject = { sid -> stack = ArrayList(stack.dropLast(1) + "subject:$sid") })
                     dest == "tab0" -> HomeScreen(repo, all, recents, onSubject = { push("subject:$it") }, onOpenKey = { push("entry:$it") },
-                        onSearch = { tab = 1 }, onSettings = { tab = 3 })
+                        onSearch = { tab = 1 }, onSettings = { tab = 3 }, onPractice = { push("quiz") })
+                    dest == "quiz" -> QuizScreen(repo, all, best, onBest = { s -> if (s > best) { best = s; prefs.bestQuiz = s } },
+                        onBack = { stack = ArrayList(stack.dropLast(1)) })
                     dest == "tab1" -> SearchScreen(repo, all, recents, onOpen = ::open)
                     dest == "tab2" -> SavedScreen(repo, bookmarks, onOpenKey = { push("entry:$it") }, onExplore = { tab = 0 })
-                    else -> SettingsScreen(theme, onTheme, onClear = {
+                    else -> SettingsScreen(theme, onTheme, notify, onNotify = { on ->
+                        notify = on; prefs.notify = on
+                        if (on) Reminder.schedule(ctx) else Reminder.cancel(ctx)
+                    }, onClear = {
                         bookmarks = emptySet(); recents = emptyList(); prefs.setBookmarks(emptySet()); prefs.setRecents(emptyList())
                     })
                 }
