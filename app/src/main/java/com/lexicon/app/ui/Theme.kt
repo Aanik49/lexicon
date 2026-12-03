@@ -9,32 +9,39 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
+// Palette: warm paper / deep ink, Oxford navy primary, terracotta accent.
 private val Light = lightColorScheme(
-    primary = Color(0xFF3F3D9E), onPrimary = Color.White,
-    primaryContainer = Color(0xFFE3E1FF), onPrimaryContainer = Color(0xFF14125C),
-    background = Color(0xFFF7F6FB), surface = Color(0xFFF7F6FB),
-    surfaceContainerLow = Color.White, surfaceContainer = Color(0xFFEFEDF6),
-    surfaceContainerHigh = Color(0xFFE8E6F1), onSurface = Color(0xFF1B1B1F),
-    onSurfaceVariant = Color(0xFF5E5C6B), outlineVariant = Color(0xFFDAD8E4)
+    primary = Color(0xFF1E3A5F), onPrimary = Color.White,
+    primaryContainer = Color(0xFFDCE6F2), onPrimaryContainer = Color(0xFF10233B),
+    secondary = Color(0xFFC85A32), onSecondary = Color.White,
+    background = Color(0xFFF7F5F0), surface = Color(0xFFF7F5F0),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
+    surfaceContainer = Color(0xFFEFECE5), surfaceContainerHigh = Color(0xFFE9E5DC),
+    onSurface = Color(0xFF1A1C1E), onSurfaceVariant = Color(0xFF5C6470),
+    outline = Color(0xFF8A8F98), outlineVariant = Color(0xFFE2DDD3)
 )
 private val Dark = darkColorScheme(
-    primary = Color(0xFFC1C0FF), onPrimary = Color(0xFF26238A),
-    primaryContainer = Color(0xFF3A3880), onPrimaryContainer = Color(0xFFE3E1FF),
-    background = Color(0xFF111116), surface = Color(0xFF111116),
-    surfaceContainerLow = Color(0xFF1A1A21), surfaceContainer = Color(0xFF1F1F27),
-    surfaceContainerHigh = Color(0xFF292933), onSurface = Color(0xFFE5E1E9),
-    onSurfaceVariant = Color(0xFFB0AEBC), outlineVariant = Color(0xFF3A3944)
+    primary = Color(0xFF8AB4F8), onPrimary = Color(0xFF0B2545),
+    primaryContainer = Color(0xFF213B5E), onPrimaryContainer = Color(0xFFDCE6F2),
+    secondary = Color(0xFFE58A65), onSecondary = Color(0xFF3A1507),
+    background = Color(0xFF111317), surface = Color(0xFF111317),
+    surfaceContainerLowest = Color(0xFF0D0F12), surfaceContainerLow = Color(0xFF1B1F26),
+    surfaceContainer = Color(0xFF252A34), surfaceContainerHigh = Color(0xFF2C323D),
+    onSurface = Color(0xFFEAECEF), onSurfaceVariant = Color(0xFF9AA3B0),
+    outline = Color(0xFF6B7380), outlineVariant = Color(0xFF2E3440)
 )
 
 private val Serif = FontFamily.Serif
 private val Type = Typography(
-    headlineLarge = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 40.sp),
-    headlineMedium = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp),
-    titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 22.sp),
+    displaySmall = TextStyle(fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 32.sp, lineHeight = 38.sp),
+    headlineLarge = TextStyle(fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 30.sp, lineHeight = 36.sp),
+    headlineSmall = TextStyle(fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, lineHeight = 30.sp),
+    titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 20.sp),
     titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
-    bodyLarge = TextStyle(fontSize = 17.sp, lineHeight = 26.sp),
+    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 25.sp),
     bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
-    labelMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, letterSpacing = 0.4.sp)
+    labelMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, letterSpacing = 0.3.sp),
+    labelSmall = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 0.5.sp)
 )
 
 /** mode: 0 system, 1 light, 2 dark */

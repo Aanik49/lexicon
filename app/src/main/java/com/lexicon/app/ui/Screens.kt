@@ -6,15 +6,25 @@ import android.content.Context
 import android.content.Intent
 import android.speech.tts.TextToSpeech
 import android.widget.Toast
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,141 +32,228 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.lexicon.app.data.Entry
 import com.lexicon.app.data.Repo
 import com.lexicon.app.data.Subject
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-private val Card = RoundedCornerShape(20.dp)
+private val Round16 = RoundedCornerShape(16.dp)
+private val Round20 = RoundedCornerShape(20.dp)
+
+private fun subjectIcon(id: String): ImageVector = when (id) {
+    "legal" -> Icons.Outlined.Gavel
+    "technical" -> Icons.Outlined.Engineering
+    "economic" -> Icons.AutoMirrored.Outlined.TrendingUp
+    "biographical" -> Icons.Outlined.Person
+    "geographical" -> Icons.Outlined.Public
+    "philosophical" -> Icons.Outlined.Lightbulb
+    "psychological" -> Icons.Outlined.Psychology
+    "historical" -> Icons.Outlined.HistoryEdu
+    "musical" -> Icons.Outlined.MusicNote
+    "business" -> Icons.Outlined.BusinessCenter
+    "literary" -> Icons.AutoMirrored.Outlined.MenuBook
+    "sociological" -> Icons.Outlined.Groups
+    "educational" -> Icons.Outlined.School
+    "environmental" -> Icons.Outlined.Eco
+    else -> Icons.Outlined.Campaign
+}
 
 @Composable
-private fun Title(text: String, sub: String? = null) {
+private fun cardBorder() = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+
+@Composable
+private fun ScreenTitle(text: String, sub: String? = null) {
     Column(Modifier.statusBarsPadding().padding(horizontal = 20.dp, vertical = 16.dp)) {
         Text(text, style = MaterialTheme.typography.headlineLarge)
         if (sub != null) Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
+/** Pill search field; with [onClick] it is a read-only launcher. */
 @Composable
-private fun SearchBox(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier) {
-    OutlinedTextField(
-        value, onChange, modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        placeholder = { Text(hint) }, singleLine = true, shape = RoundedCornerShape(28.dp),
-        leadingIcon = { Icon(Icons.Outlined.Search, null) },
-        trailingIcon = { if (value.isNotEmpty()) IconButton({ onChange("") }) { Icon(Icons.Filled.Close, "Clear") } },
-        colors = OutlinedTextFieldDefaults.colors(
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-            unfocusedBorderColor = Color.Transparent, focusedBorderColor = MaterialTheme.colorScheme.primary)
-    )
+private fun PillSearch(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    val cs = MaterialTheme.colorScheme
+    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp).height(52.dp).clip(CircleShape)
+        .background(cs.surfaceContainerLow).border(cardBorder(), CircleShape)
+        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.Search, null, tint = cs.onSurfaceVariant)
+        Spacer(Modifier.width(12.dp))
+        if (onClick != null) Text(hint, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
+        else {
+            BasicTextField(value, onChange, Modifier.weight(1f), singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = cs.onSurface),
+                cursorBrush = SolidColor(cs.secondary),
+                decorationBox = { inner -> Box { if (value.isEmpty()) Text(hint, color = cs.onSurfaceVariant); inner() } })
+            if (value.isNotEmpty()) IconButton({ onChange("") }, Modifier.size(24.dp)) { Icon(Icons.Filled.Close, "Clear") }
+        }
+    }
 }
 
 @Composable
-private fun SubjectChip(s: Subject?) {
+private fun SubjectPill(s: Subject?) {
     if (s == null) return
     Text(s.name, style = MaterialTheme.typography.labelMedium, color = s.color,
         modifier = Modifier.clip(CircleShape).background(s.color.copy(alpha = .12f)).padding(horizontal = 10.dp, vertical = 3.dp))
 }
 
 @Composable
-private fun EntryRow(e: Entry, subject: Subject?, showSubject: Boolean, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(e.term, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, false))
-            if (showSubject) SubjectChip(subject)
+private fun Highlight(text: String, q: String, style: TextStyle, color: Color) {
+    val hi = MaterialTheme.colorScheme.secondary
+    val annotated = remember(text, q, hi) {
+        buildAnnotatedString {
+            val n = q.trim().length
+            val i = if (n == 0) -1 else text.indexOf(q.trim(), ignoreCase = true)
+            if (i < 0) append(text) else {
+                append(text.substring(0, i))
+                withStyle(SpanStyle(color = hi, fontWeight = FontWeight.Bold)) { append(text.substring(i, i + n)) }
+                append(text.substring(i + n))
+            }
         }
-        Text(e.meaning, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+    }
+    Text(annotated, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun EntryRow(e: Entry, subject: Subject?, showSubject: Boolean, q: String = "", modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) { Highlight(e.term, q, MaterialTheme.typography.titleMedium, MaterialTheme.colorScheme.onSurface) }
+            if (showSubject) SubjectPill(subject)
+        }
+        Text(e.meaning, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
 @Composable
-private fun Empty(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String) {
+private fun EmptyState(icon: ImageVector, title: String, body: String, action: String? = null, onAction: () -> Unit = {}) {
     Column(Modifier.fillMaxSize().padding(40.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-        Icon(icon, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.outlineVariant)
-        Spacer(Modifier.height(12.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(Modifier.size(72.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainer), Alignment.Center) {
+            Icon(icon, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp), textAlign = TextAlign.Center)
+        if (action != null) FilledTonalButton(onAction, Modifier.padding(top = 16.dp)) { Text(action) }
     }
 }
 
 // ---------- Home ----------
 @Composable
 fun HomeScreen(repo: Repo, all: List<Entry>, recents: List<String>, onSubject: (String) -> Unit,
-               onOpenKey: (String) -> Unit, onSearch: () -> Unit) {
+               onOpenKey: (String) -> Unit, onSearch: () -> Unit, onSettings: () -> Unit) {
     val wod = remember(all) { repo.wordOfDay(all) }
     val byKey = remember(all) { all.associateBy { it.key } }
     val counts = remember(all) { all.groupingBy { it.subjectId }.eachCount() }
+    val cs = MaterialTheme.colorScheme
     LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(span = { GridItemSpan(2) }) {
-            Column(Modifier.layout { m, c -> val p = m.measure(c.copy(maxWidth = c.maxWidth + 32.dp.roundToPx(), minWidth = c.maxWidth + 32.dp.roundToPx())); layout(c.maxWidth, p.height) { p.place(-16.dp.roundToPx(), 0) } }) {
-                Title("Lexicon", "${repo.subjects.size} subjects" + if (all.isNotEmpty()) " · ${all.size} entries" else "")
-                Box {
-                    SearchBox("", {}, "Search every dictionary")
-                    Box(Modifier.matchParentSize().clickable(onClick = onSearch))
+            Row(Modifier.statusBarsPadding().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Lexicon", style = MaterialTheme.typography.headlineLarge)
+                    Text("Your offline reference library", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                 }
+                IconButton(onSettings) { Icon(Icons.Outlined.Settings, "Settings") }
             }
+        }
+        item(span = { GridItemSpan(2) }) {
+            Box(Modifier.bleed16()) { PillSearch("", {}, "Search all dictionaries", onClick = onSearch) }
         }
         if (wod != null) item(span = { GridItemSpan(2) }) {
             val s = repo.subjects.first { it.id == wod.subjectId }
-            Column(Modifier.fillMaxWidth().clip(Card)
-                .background(Brush.linearGradient(listOf(s.color, s.color.copy(alpha = .65f))))
+            Column(Modifier.fillMaxWidth().clip(Round20).background(cs.surfaceContainerLow).border(cardBorder(), Round20)
                 .clickable { onOpenKey(wod.key) }.padding(20.dp)) {
-                Text("WORD OF THE DAY · ${s.name.uppercase()}", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(.85f))
-                Text(wod.term, style = MaterialTheme.typography.headlineMedium, color = Color.White, modifier = Modifier.padding(top = 6.dp))
-                Text(wod.meaning, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(.92f),
-                    maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("WORD OF THE DAY", style = MaterialTheme.typography.labelSmall, color = cs.secondary)
+                    SubjectPill(s)
+                }
+                Text(wod.term, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 10.dp))
+                Text(wod.meaning, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             }
         }
         val rec = recents.mapNotNull { byKey[it] }
         if (rec.isNotEmpty()) {
-            item(span = { GridItemSpan(2) }) { SectionLabel("Recently viewed") }
+            item(span = { GridItemSpan(2) }) { SectionHeader("Recently viewed") }
             item(span = { GridItemSpan(2) }) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(0.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(rec, key = { it.key }) { e ->
-                        AssistChip(onClick = { onOpenKey(e.key) }, label = { Text(e.term) })
+                        SuggestionChip(onClick = { onOpenKey(e.key) }, label = { Text(e.term) }, shape = CircleShape)
                     }
                 }
             }
         }
-        item(span = { GridItemSpan(2) }) { SectionLabel("Dictionaries") }
-        items(repo.subjects, key = { it.id }) { s ->
-            Column(Modifier.fillMaxWidth().height(124.dp).clip(Card)
-                .background(s.color.copy(alpha = .12f)).border(1.dp, s.color.copy(alpha = .25f), Card)
-                .clickable { onSubject(s.id) }.padding(16.dp), Arrangement.SpaceBetween) {
-                Box(Modifier.size(36.dp).clip(CircleShape).background(s.color), Alignment.Center) {
-                    Text(s.name.first().toString(), color = Color.White, fontWeight = FontWeight.Bold)
-                }
-                Column {
-                    Text(s.name, style = MaterialTheme.typography.titleMedium)
-                    Text(counts[s.id]?.let { "$it terms" } ?: s.tag, style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                }
-            }
+        item(span = { GridItemSpan(2) }) {
+            SectionHeader("Dictionaries", if (all.isNotEmpty()) "${repo.subjects.size} subjects · ${all.size} terms" else null)
         }
+        items(repo.subjects, key = { it.id }) { s -> SubjectCard(s, counts[s.id]) { onSubject(s.id) } }
+    }
+}
+
+/** Lets a child that pads itself by 16dp sit flush with the grid's content padding. */
+private fun Modifier.bleed16() = this.layout { m, c ->
+    val w = c.maxWidth + 32.dp.roundToPx()
+    val p = m.measure(c.copy(minWidth = w, maxWidth = w))
+    layout(c.maxWidth, p.height) { p.place(-16.dp.roundToPx(), 0) }
+}
+
+@Composable
+private fun SectionHeader(title: String, trailing: String? = null) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        if (trailing != null) Text(trailing, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun SectionLabel(t: String) =
-    Text(t, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+private fun SubjectCard(s: Subject, count: Int?, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) .97f else 1f, spring(Spring.DampingRatioMediumBouncy), label = "press")
+    Column(Modifier.fillMaxWidth().height(132.dp).scale(scale).clip(Round16)
+        .background(MaterialTheme.colorScheme.surfaceContainerLow).border(cardBorder(), Round16)
+        .clickable(src, null, onClick = onClick).padding(14.dp), Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(s.color.copy(alpha = .13f)), Alignment.Center) {
+                Icon(subjectIcon(s.id), null, Modifier.size(22.dp), tint = s.color)
+            }
+            Spacer(Modifier.weight(1f))
+            if (count != null) Text("$count", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Column {
+            Text(s.name, style = MaterialTheme.typography.titleMedium)
+            Text(s.tag, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
 
 // ---------- Subject list ----------
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SubjectScreen(repo: Repo, id: String, bookmarks: Set<String>, onBack: () -> Unit, onOpen: (Entry) -> Unit) {
+fun SubjectScreen(repo: Repo, id: String, onBack: () -> Unit, onOpen: (Entry) -> Unit) {
     val subject = repo.subjects.first { it.id == id }
     var entries by remember { mutableStateOf<List<Entry>?>(null) }
     var q by remember { mutableStateOf("") }
@@ -171,27 +268,30 @@ fun SubjectScreen(repo: Repo, id: String, bookmarks: Set<String>, onBack: () -> 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.statusBarsPadding().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(subject.color.copy(alpha = .13f)), Alignment.Center) {
+                Icon(subjectIcon(id), null, Modifier.size(20.dp), tint = subject.color)
+            }
+            Spacer(Modifier.width(12.dp))
             Column {
-                Text(subject.name, style = MaterialTheme.typography.titleLarge)
-                Text(entries?.let { "${it.size} terms" } ?: subject.tag, style = MaterialTheme.typography.labelMedium,
+                Text(subject.name, style = MaterialTheme.typography.headlineSmall)
+                Text(entries?.let { "${it.size} terms" } ?: subject.tag, style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        SearchBox(q, { q = it }, "Search ${subject.name.lowercase()}")
+        PillSearch(q, { q = it }, "Search ${subject.name.lowercase()}")
         Spacer(Modifier.height(8.dp))
         val list = entries
-        if (list == null) {
-            Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-        } else if (results != null) {
-            if (results!!.isEmpty()) Empty(Icons.Outlined.SearchOff, "No match", "Try a shorter word.")
+        val res = results
+        if (list == null) Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+        else if (res != null) {
+            if (res.isEmpty()) EmptyState(Icons.Outlined.SearchOff, "No matches for “$q”", "Try a shorter root word.", "Clear search") { q = "" }
             else LazyColumn(Modifier.fillMaxSize(), contentPadding = WindowInsets.navigationBars.asPaddingValues()) {
-                items(results!!, key = { it.key }) { EntryRow(it, subject, false) { onOpen(it) } }
+                items(res, key = { it.key }) { EntryRow(it, subject, false, q, Modifier.animateItem()) { onOpen(it) } }
             }
         } else {
             val groups = remember(list) { list.groupBy { it.letter } }
-            val index = remember(groups) {
-                var i = 0; groups.keys.associateWith { k -> i.also { i += 1 + groups[k]!!.size } }
-            }
+            val index = remember(groups) { var i = 0; groups.keys.associateWith { k -> i.also { i += 1 + groups[k]!!.size } } }
+            var active by remember { mutableStateOf<Char?>(null) }
             Box(Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.fillMaxSize(), state, contentPadding = WindowInsets.navigationBars.asPaddingValues()) {
                     groups.forEach { (l, es) ->
@@ -203,11 +303,17 @@ fun SubjectScreen(repo: Repo, id: String, bookmarks: Set<String>, onBack: () -> 
                     }
                 }
                 Column(Modifier.align(Alignment.CenterEnd).padding(end = 2.dp).clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .85f)).padding(vertical = 4.dp)) {
+                    .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .9f)).padding(vertical = 4.dp)) {
                     groups.keys.forEach { l ->
-                        Text(l.toString(), style = MaterialTheme.typography.labelMedium, color = subject.color,
-                            modifier = Modifier.clickable { scope.launch { state.scrollToItem(index[l] ?: 0) } }
-                                .padding(horizontal = 7.dp, vertical = 1.dp))
+                        Text(l.toString(), style = MaterialTheme.typography.labelSmall, color = subject.color,
+                            modifier = Modifier.clickable { active = l; scope.launch { state.scrollToItem(index[l] ?: 0) } }
+                                .padding(horizontal = 8.dp, vertical = 1.dp))
+                    }
+                }
+                active?.let { l ->
+                    LaunchedEffect(l) { delay(700); active = null }
+                    Box(Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape).background(subject.color), Alignment.Center) {
+                        Text(l.toString(), style = MaterialTheme.typography.headlineSmall, color = Color.White)
                     }
                 }
             }
@@ -216,71 +322,130 @@ fun SubjectScreen(repo: Repo, id: String, bookmarks: Set<String>, onBack: () -> 
 }
 
 // ---------- Entry detail ----------
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun EntryScreen(repo: Repo, key: String, bookmarks: Set<String>, onBack: () -> Unit, onToggle: (Entry) -> Unit) {
+fun EntryScreen(repo: Repo, key: String, bookmarks: Set<String>, onBack: () -> Unit, onToggle: (Entry) -> Unit,
+                onNavigate: (String) -> Unit, onSubject: (String) -> Unit) {
     val ctx = LocalContext.current
     var entry by remember { mutableStateOf<Entry?>(null) }
-    LaunchedEffect(key) { entry = repo.find(key) }
+    var siblings by remember { mutableStateOf<List<Entry>>(emptyList()) }
+    LaunchedEffect(key) {
+        val e = repo.find(key); entry = e
+        if (e != null) siblings = repo.entries(e.subjectId)
+    }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     DisposableEffect(Unit) {
-        val t = TextToSpeech(ctx) { st -> if (st == TextToSpeech.SUCCESS) tts?.language = Locale.getDefault() }
+        val t = TextToSpeech(ctx) { }
         tts = t
         onDispose { t.shutdown() }
     }
     val e = entry ?: return Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
     val s = repo.subjects.first { it.id == e.subjectId }
+    val cs = MaterialTheme.colorScheme
     val saved = e.key in bookmarks
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(s.color.copy(alpha = .22f), Color.Transparent)))
-            .statusBarsPadding().padding(horizontal = 4.dp)) {
-            Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val pop by animateFloatAsState(if (saved) 1.15f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), label = "pop")
+    val idx = siblings.indexOfFirst { it.term == e.term }
+    val related = if (idx >= 0) siblings.subList(maxOf(0, idx - 3), minOf(siblings.size, idx + 4)).filter { it.term != e.term } else emptyList()
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Row(Modifier.statusBarsPadding().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 Spacer(Modifier.weight(1f))
-                IconButton({ tts?.speak(e.term, TextToSpeech.QUEUE_FLUSH, null, "t") }) { Icon(Icons.Outlined.VolumeUp, "Pronounce") }
                 IconButton({ onToggle(e) }) {
                     Icon(if (saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, "Bookmark",
-                        tint = if (saved) s.color else MaterialTheme.colorScheme.onSurface)
+                        Modifier.scale(pop), tint = if (saved) cs.secondary else cs.onSurface)
                 }
             }
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                SubjectChip(s)
-                Text(e.term, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 12.dp))
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                Box(Modifier.clip(CircleShape).clickable { onSubject(s.id) }) { SubjectPill(s) }
+                Text(e.term, style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(top = 12.dp))
+            }
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                ActionButton(Icons.Outlined.VolumeUp, "Listen") { tts?.speak(e.term, TextToSpeech.QUEUE_FLUSH, null, "t") }
+                ActionButton(Icons.Outlined.ContentCopy, "Copy") {
+                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText(e.term, "${e.term}: ${e.meaning}"))
+                    Toast.makeText(ctx, "Copied", Toast.LENGTH_SHORT).show()
+                }
+                ActionButton(Icons.Outlined.Share, "Share") {
+                    val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "${e.term}: ${e.meaning}")
+                    ctx.startActivity(Intent.createChooser(i, "Share"))
+                }
+            }
+            HorizontalDivider(color = cs.outlineVariant)
+            Text("DEFINITION", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(start = 20.dp, top = 20.dp))
+            Row(Modifier.padding(20.dp).height(IntrinsicSize.Min)) {
+                Box(Modifier.width(3.dp).fillMaxHeight().clip(CircleShape).background(s.color))
+                Text(e.meaning, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 14.dp))
+            }
+            if (related.isNotEmpty()) {
+                Text("NEARBY TERMS", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 20.dp, top = 8.dp, bottom = 8.dp))
+                FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    related.forEach { r -> SuggestionChip(onClick = { onNavigate(r.key) }, label = { Text(r.term) }, shape = CircleShape) }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+        if (idx >= 0) {
+            HorizontalDivider(color = cs.outlineVariant)
+            Row(Modifier.fillMaxWidth().background(cs.surfaceContainerLow).navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ siblings.getOrNull(idx - 1)?.let { onNavigate(it.key) } }, enabled = idx > 0) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Previous")
+                }
+                Spacer(Modifier.weight(1f))
+                Text("${idx + 1} / ${siblings.size}", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                Spacer(Modifier.weight(1f))
+                TextButton({ siblings.getOrNull(idx + 1)?.let { onNavigate(it.key) } }, enabled = idx < siblings.size - 1) {
+                    Text("Next"); Spacer(Modifier.width(6.dp)); Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(18.dp))
+                }
             }
         }
-        Text(e.meaning, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(20.dp))
-        Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FilledTonalButton({
-                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText(e.term, "${e.term}: ${e.meaning}"))
-                Toast.makeText(ctx, "Copied", Toast.LENGTH_SHORT).show()
-            }) { Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Copy") }
-            FilledTonalButton({
-                val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "${e.term}: ${e.meaning}")
-                ctx.startActivity(Intent.createChooser(i, "Share"))
-            }) { Icon(Icons.Outlined.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Share") }
-        }
-        Spacer(Modifier.navigationBarsPadding().height(24.dp))
     }
+}
+
+@Composable
+private fun ActionButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    TextButton(onClick) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(label) }
 }
 
 // ---------- Global search ----------
 @Composable
-fun SearchScreen(repo: Repo, all: List<Entry>, onOpen: (Entry) -> Unit) {
+fun SearchScreen(repo: Repo, all: List<Entry>, recents: List<String>, onOpen: (Entry) -> Unit) {
     var q by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf<String?>(null) }
     var results by remember { mutableStateOf<List<Entry>>(emptyList()) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    LaunchedEffect(q, all) { results = repo.search(q, all) }
+    LaunchedEffect(q, all, filter) { results = repo.search(q, if (filter == null) all else all.filter { it.subjectId == filter }) }
     val subj = remember { repo.subjects.associateBy { it.id } }
+    val byKey = remember(all) { all.associateBy { it.key } }
     Column(Modifier.fillMaxSize()) {
-        Title("Search")
-        SearchBox(q, { q = it }, "Term or meaning", Modifier.focusRequester(focus))
-        Spacer(Modifier.height(8.dp))
+        ScreenTitle("Search")
+        PillSearch(q, { q = it }, "Term or meaning", Modifier.focusRequester(focus))
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { FilterChip(filter == null, { filter = null }, { Text("All") }, shape = CircleShape) }
+            items(repo.subjects, key = { it.id }) { s ->
+                FilterChip(filter == s.id, { filter = if (filter == s.id) null else s.id }, { Text(s.name) }, shape = CircleShape)
+            }
+        }
         when {
-            q.isBlank() -> Empty(Icons.Outlined.Search, "Search all dictionaries", "Results appear as you type.")
-            results.isEmpty() -> Empty(Icons.Outlined.SearchOff, "No match", "Try a different word.")
+            q.isBlank() -> {
+                val rec = recents.mapNotNull { byKey[it] }
+                if (rec.isEmpty()) EmptyState(Icons.Outlined.Search, "Search every dictionary", "Results appear as you type.")
+                else Column {
+                    Text("RECENT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                    LazyColumn { items(rec, key = { it.key }) { EntryRow(it, subj[it.subjectId], true) { onOpen(it) } } }
+                }
+            }
+            results.isEmpty() -> EmptyState(Icons.Outlined.SearchOff, "No matches for “$q”",
+                "Try a shorter root word or switch the subject filter to All.",
+                if (filter != null) "Clear filter" else null) { filter = null }
             else -> LazyColumn(Modifier.fillMaxSize()) {
-                items(results, key = { it.key }) { EntryRow(it, subj[it.subjectId], true) { onOpen(it) } }
+                items(results, key = { it.key }) { EntryRow(it, subj[it.subjectId], true, q, Modifier.animateItem()) { onOpen(it) } }
             }
         }
     }
@@ -288,15 +453,16 @@ fun SearchScreen(repo: Repo, all: List<Entry>, onOpen: (Entry) -> Unit) {
 
 // ---------- Saved ----------
 @Composable
-fun SavedScreen(repo: Repo, bookmarks: Set<String>, onOpenKey: (String) -> Unit) {
+fun SavedScreen(repo: Repo, bookmarks: Set<String>, onOpenKey: (String) -> Unit, onExplore: () -> Unit) {
     var items by remember { mutableStateOf<List<Entry>>(emptyList()) }
     LaunchedEffect(bookmarks) { items = bookmarks.mapNotNull { repo.find(it) }.sortedBy { it.term.lowercase() } }
     val subj = remember { repo.subjects.associateBy { it.id } }
     Column(Modifier.fillMaxSize()) {
-        Title("Saved", "${items.size} bookmarked")
-        if (items.isEmpty()) Empty(Icons.Outlined.BookmarkBorder, "Nothing saved yet", "Tap the bookmark on any entry.")
+        ScreenTitle("Saved", "${items.size} bookmarked")
+        if (items.isEmpty()) EmptyState(Icons.Outlined.BookmarkBorder, "No saved terms yet",
+            "Tap the bookmark icon on any entry to build your personal glossary.", "Explore dictionaries", onExplore)
         else LazyColumn(Modifier.fillMaxSize()) {
-            items(items, key = { it.key }) { EntryRow(it, subj[it.subjectId], true) { onOpenKey(it.key) } }
+            items(items, key = { it.key }) { EntryRow(it, subj[it.subjectId], true, "", Modifier.animateItem()) { onOpenKey(it.key) } }
         }
     }
 }
@@ -306,8 +472,9 @@ fun SavedScreen(repo: Repo, bookmarks: Set<String>, onOpenKey: (String) -> Unit)
 fun SettingsScreen(theme: Int, onTheme: (Int) -> Unit, onClear: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        Title("Settings")
-        Text("Appearance", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp))
+        ScreenTitle("Settings")
+        Text("APPEARANCE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp))
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(20.dp)) {
             listOf("System", "Light", "Dark").forEachIndexed { i, l ->
                 SegmentedButton(theme == i, { onTheme(i) }, SegmentedButtonDefaults.itemShape(i, 3)) { Text(l) }
@@ -315,7 +482,7 @@ fun SettingsScreen(theme: Int, onTheme: (Int) -> Unit, onClear: () -> Unit) {
         }
         TextButton({ confirm = true }, Modifier.padding(horizontal = 12.dp)) { Text("Clear bookmarks & history") }
         Spacer(Modifier.weight(1f))
-        Text("Lexicon 1.0 · works fully offline", style = MaterialTheme.typography.labelMedium,
+        Text("Lexicon 1.0 · works fully offline", style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp))
     }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false },

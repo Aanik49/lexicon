@@ -74,13 +74,15 @@ private fun App(repo: Repo, prefs: Prefs, theme: Int, onTheme: (Int) -> Unit) {
             ) { dest ->
                 when {
                     dest.startsWith("subject:") -> SubjectScreen(repo, dest.removePrefix("subject:"),
-                        bookmarks, onBack = { stack = ArrayList(stack.dropLast(1)) }, onOpen = ::open)
+                        onBack = { stack = ArrayList(stack.dropLast(1)) }, onOpen = ::open)
                     dest.startsWith("entry:") -> EntryScreen(repo, dest.removePrefix("entry:"),
-                        bookmarks, onBack = { stack = ArrayList(stack.dropLast(1)) }, onToggle = ::toggle)
+                        bookmarks, onBack = { stack = ArrayList(stack.dropLast(1)) }, onToggle = ::toggle,
+                        onNavigate = { k -> recents = (listOf(k) + recents.filter { it != k }).take(12).also(prefs::setRecents); stack = ArrayList(stack.dropLast(1) + "entry:$k") },
+                        onSubject = { sid -> stack = ArrayList(stack.dropLast(1) + "subject:$sid") })
                     dest == "tab0" -> HomeScreen(repo, all, recents, onSubject = { push("subject:$it") }, onOpenKey = { push("entry:$it") },
-                        onSearch = { tab = 1 })
-                    dest == "tab1" -> SearchScreen(repo, all, onOpen = ::open)
-                    dest == "tab2" -> SavedScreen(repo, bookmarks, onOpenKey = { push("entry:$it") })
+                        onSearch = { tab = 1 }, onSettings = { tab = 3 })
+                    dest == "tab1" -> SearchScreen(repo, all, recents, onOpen = ::open)
+                    dest == "tab2" -> SavedScreen(repo, bookmarks, onOpenKey = { push("entry:$it") }, onExplore = { tab = 0 })
                     else -> SettingsScreen(theme, onTheme, onClear = {
                         bookmarks = emptySet(); recents = emptyList(); prefs.setBookmarks(emptySet()); prefs.setRecents(emptyList())
                     })
